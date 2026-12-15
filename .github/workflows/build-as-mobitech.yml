@@ -10,6 +10,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     steps:
       - name: Checkout redesign package
         uses: actions/checkout@v4
@@ -25,8 +26,9 @@ jobs:
 
       - name: Apply source redesign
         run: |
-          test -f patch/as-mobitech-source-patch.zip
-          unzip -o patch/as-mobitech-source-patch.zip -d cartxis
+          test -f patch/as-mobitech-website-v4-otp-cart-admin.zip
+          unzip -o patch/as-mobitech-website-v4-otp-cart-admin.zip -d cartxis
+          test -f cartxis/as-backend-files.txt
           test -f cartxis/templates/storefront/general/cartxis-default/resources/views/pages/Home/Index.vue
 
       - name: Setup PHP
@@ -75,12 +77,14 @@ jobs:
           mkdir -p deploy/public_html deploy/cartxis-1.0.18/resources/views
           cp -a cartxis/public/build deploy/public_html/build
           cp cartxis/resources/views/app.blade.php deploy/cartxis-1.0.18/resources/views/app.blade.php
-          while IFS= read -r file; do
+
+          while IFS= read -r file || [ -n "$file" ]; do
             test -n "$file" || continue
             mkdir -p "deploy/cartxis-1.0.18/$(dirname "$file")"
             cp "cartxis/$file" "deploy/cartxis-1.0.18/$file"
           done < cartxis/as-backend-files.txt
-          cp patch/as-mobitech-source-patch.zip deploy/as-mobitech-source-patch.zip
+
+          cp patch/as-mobitech-website-v4-otp-cart-admin.zip deploy/
           cp cartxis/as-backend-files.txt deploy/as-backend-files.txt
 
       - name: Upload deployment ZIP
