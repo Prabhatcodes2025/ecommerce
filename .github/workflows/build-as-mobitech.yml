@@ -1,0 +1,76 @@
+name: Build AS Mobitech Storefront
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout redesign package
+        uses: actions/checkout@v4
+        with:
+          path: patch
+      - name: Download Cartxis 1.0.18
+        uses: actions/checkout@v4
+        with:
+          repository: wontonee/cartxis
+          ref: '1.0.18'
+          path: cartxis
+      - name: Apply source redesign
+        run: |
+          test -f patch/as-mobitech-source-patch.zip
+          unzip -o patch/as-mobitech-source-patch.zip -d cartxis
+          test -f cartxis/templates/storefront/general/cartxis-default/resources/views/pages/Home/Index.vue
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          extensions: mbstring, bcmath, intl, gd, zip, pdo_mysql, pdo_sqlite
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare Laravel for build only
+        working-directory: cartxis
+        run: |
+          cp .env.example .env
+          echo 'CACHE_STORE=array' >> .env
+          echo 'SESSION_DRIVER=array' >> .env
+          composer install --no-dev --prefer-dist --no-interaction
+          php artisan key:generate
+      - name: Install dependencies
+        working-directory: cartxis
+        run: npm ci
+      - name: Compile Vue and build storefront
+        working-directory: cartxis
+        env:
+          VITE_AS_WHATSAPP: ${{ vars.AS_WHATSAPP }}
+          VITE_AS_PHONE: ${{ vars.AS_PHONE }}
+          VITE_AS_EMAIL: ${{ vars.AS_EMAIL }}
+          VITE_AS_ADDRESS: ${{ vars.AS_ADDRESS }}
+          VITE_AS_GSTIN: ${{ vars.AS_GSTIN }}
+          VITE_AS_ANDROID_URL: ${{ vars.AS_ANDROID_URL }}
+          VITE_AS_IOS_URL: ${{ vars.AS_IOS_URL }}
+          VITE_AS_INSTAGRAM: ${{ vars.AS_INSTAGRAM }}
+        run: |
+          npm run build
+          test -f public/build/manifest.json
+          node -e 'const m=require("./public/build/manifest.json"); if(!m["resources/js/app.ts"]) process.exit(1)'
+      - name: Prepare deployment package
+        run: |
+          mkdir -p deploy/public_html deploy/cartxis-1.0.18/resources/views
+          cp -a cartxis/public/build deploy/public_html/build
+          cp cartxis/resources/views/app.blade.php deploy/cartxis-1.0.18/resources/views/app.blade.php
+          cp patch/as-mobitech-source-patch.zip deploy/as-mobitech-source-patch.zip
+      - name: Upload deployment ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: AS-Mobitech-Storefront
+          path: deploy/
+          if-no-files-found: error
